@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: javardice
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    startCommand: node apps/server/dist/index.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MAX_ROOMS
+        value: "12"
+      - key: TICK_HZ
+        value: "20"
