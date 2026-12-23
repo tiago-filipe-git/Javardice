@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>JAVARDICE — Party Game 3D</title>
+<style>
+  :root {
+    --bg: #0d0b1a;
+    --card: rgba(19, 16, 36, 0.88);
+    --border: rgba(255, 255, 255, 0.14);
+    --accent: #e6194B;
+    --gold: #f5c518;
+    --text: #f6f6fb;
+    --muted: rgba(246, 246, 251, 0.68);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+  #app { position: fixed; inset: 0; }
+  #canvas { position: fixed; inset: 0; z-index: 1; }
+  #smoke-overlay {
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    background: radial-gradient(circle, rgba(190,190,210,0.92), rgba(70,70,90,0.96));
+    opacity: 0; transition: opacity 0.35s;
+  }
+  #smoke-overlay.active { opacity: 0.92; }
+
+  .top-tools {
+    position: fixed; top: 12px; right: 12px; z-index: 50;
+    display: flex; gap: 6px;
+  }
+  .icon-btn {
+    background: rgba(10, 10, 20, 0.72); color: white;
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 11px; cursor: pointer; font-size: 14px; font-weight: 600;
+    backdrop-filter: blur(8px);
+  }
+  .icon-btn:hover { background: rgba(230, 25, 75, 0.45); }
+
+  /* HUD during active minigame */
+  #hud {
+    position: fixed; top: 12px; left: 12px; right: 140px; z-index: 20;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 10px; pointer-events: none;
+  }
+  .hud-pill {
+    background: rgba(10, 10, 22, 0.78); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 12px; font-size: 14px; font-weight: 600;
+    backdrop-filter: blur(8px); display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  .badge {
+    background: rgba(245, 197, 24, 0.2); border: 1px solid var(--gold);
+    color: var(--gold); padding: 2px 8px; border-radius: 999px; font-size: 12px;
+  }
+  #bombTimer {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 22;
+    background: #b91c1c; border: 2px solid #fca5a5; color: white;
+    padding: 6px 18px; border-radius: 999px; font-size: 20px; font-weight: 900;
+    pointer-events: none; box-shadow: 0 0 24px rgba(239,68,68,0.65);
+  }
+
+  #board-hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 25;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    background: var(--card); border: 1px solid var(--border);
+    padding: 14px 22px; border-radius: 18px; backdrop-filter: blur(12px);
+    min-width: 320px; max-width: 92vw; text-align: center;
+  }
+  #board-turn-label { font-size: 18px; font-weight: 800; }
+  #board-msg { font-size: 14px; color: var(--gold); min-height: 20px; }
+
+  #leader {
+    position: fixed; top: 62px; right: 12px; z-index: 20;
+    background: rgba(10, 10, 22, 0.78); border: 1px solid var(--border);
+    padding: 10px 12px; border-radius: 12px; font-size: 12px; min-width: 190px;
+    backdrop-filter: blur(8px);
+  }
+  #leader .row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+  #leader .row.me { color: var(--gold); font-weight: 800; }
+
+  #sabotage-bar {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 25;
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    background: rgba(10, 10, 22, 0.78); border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 14px; backdrop-filter: blur(8px);
+  }
+  .sab-btn {
+    background: #23203d; color: white; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .sab-btn:hover:not(:disabled) { background: var(--accent); }
+  .sab-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .sab-btn small { font-size: 10px; color: var(--gold); }
+
+  #controls-hint {
+    position: fixed; bottom: 14px; left: 14px; z-index: 18;
+    background: rgba(10, 10, 22, 0.65); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 10px; font-size: 11px; color: var(--muted);
+    pointer-events: none;
+  }
+
+  #announce {
+    position: fixed; top: 22%; left: 50%; transform: translate(-50%, -50%) scale(0.92);
+    background: rgba(12, 10, 26, 0.92); border: 2px solid var(--gold);
+    padding: 14px 28px; border-radius: 16px; font-size: 26px; font-weight: 900;
+    pointer-events: none; z-index: 100; text-align: center;
+    opacity: 0; transition: opacity 0.22s, transform 0.22s;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.6); max-width: 90vw;
+  }
+  #announce.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  .panel {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, rgba(16, 12, 34, 0.55), rgba(8, 6, 18, 0.88));
+    padding: 18px; overflow-y: auto;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 22px; padding: 26px 28px; width: 100%; max-width: 720px;
+    backdrop-filter: blur(14px); box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center;
+  }
+  .title-logo {
+    font-size: clamp(36px, 6vw, 58px); font-weight: 900; letter-spacing: 4px;
+    background: linear-gradient(135deg, #ff3e6c, #f5c518);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    text-shadow: 0 6px 24px rgba(230,25,75,0.28);
+  }
+  .subtitle { color: var(--muted); font-size: 14px; margin-top: -6px; }
+
+  .row-wrap { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; }
+  .input {
+    padding: 11px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: #14122a; color: white; font-size: 15px; outline: none;
+  }
+  .input:focus { border-color: var(--gold); }
+
+  .btn {
+    background: var(--accent); color: white; border: none;
+    padding: 11px 20px; border-radius: 12px; cursor: pointer;
+    font-weight: 800; font-size: 15px; transition: transform 0.1s, filter 0.15s;
+  }
+  .btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  .btn:active { transform: translateY(1px); }
+  .btn.gold { background: var(--gold); color: #1a1400; }
+  .btn.secondary { background: #2d294f; border: 1px solid var(--border); }
+  .btn.sm { padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+
+  .swatch {
+    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+    border: 3px solid transparent; transition: transform 0.12s;
+  }
+  .swatch.active { border-color: white; transform: scale(1.18); box-shadow: 0 0 12px rgba(255,255,255,0.6); }
+  .hat-btn {
+    background: #1f1c38; color: white; border: 2px solid transparent;
+    padding: 6px 10px; border-radius: 10px; cursor: pointer; font-size: 13px;
+  }
+  .hat-btn.active { border-color: var(--gold); background: rgba(245,197,24,0.18); }
+
+  .lobby-grid {
+    display: grid; grid-template-columns: 1.35fr 0.9fr; gap: 18px; width: 100%; align-items: start;
+  }
+  @media (max-width: 720px) { .lobby-grid { grid-template-columns: 1fr; } }
+  .slots-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
+  .slot-card {
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 10px; display: flex; align-items: center;
+    justify-content: space-between; gap: 8px; font-size: 13px; text-align: left;
+  }
+  .slot-card.empty { opacity: 0.45; justify-content: center; border-style: dashed; }
+  .slot-dot { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+  .qr-panel {
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  #qrBox { background: white; padding: 8px; border-radius: 10px; line-height: 0; }
+  .config-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: 100%; font-size: 13px; }
+  .chip {
+    background: #1f1c38; border: 1px solid var(--border); color: white;
+    padding: 6px 12px; border-radius: 999px; cursor: pointer; font-weight: 700; font-size: 12px;
+  }
+  .chip.active { background: var(--gold); color: #1a1400; border-color: var(--gold); }
+
+  .rule-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
+  .podium-list { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+  .podium-row {
+    display: flex; justify-content: space-between; align-items: center;
+    background: rgba(255,255,255,0.06); padding: 8px 14px; border-radius: 10px; font-size: 14px;
+  }
+  .award-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
+  .award-box { background: rgba(245,197,24,0.12); border: 1px solid rgba(245,197,24,0.4); border-radius: 12px; padding: 8px; font-size: 13px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="canvas"></div>
+  <div id="smoke-overlay"></div>
+
+  <div class="top-tools">
+    <button class="icon-btn" id="padStatusBtn" title="Comandos ligados">🎮 <span id="padCount">0</span></button>
+    <button class="icon-btn" id="muteBtn" title="Som">🔊</button>
+    <button class="icon-btn" id="fsBtn" title="Ecrã inteiro">⛶</button>
+  </div>
+
+  <!-- HUD Minijogo -->
+  <div id="hud" class="hidden">
+    <div class="hud-pill" id="hud-left">-</div>
+    <div class="hud-pill" id="hud-right">-</div>
+  </div>
+  <div id="bombTimer" class="hidden">💣 10.0s</div>
+  <div id="leader" class="hidden"></div>
+
+  <div id="sabotage-bar" class="hidden"></div>
+  <div id="controls-hint" class="hidden">
+    WASD/Setas ou Rato: Mover • J/Clique Dir: Frigideira • K/Shift: Dash • Espaço/L: Saltar • 1-6: Sabotagem
+  </div>
+
+  <!-- HUD Tabuleiro -->
+  <div id="board-hud" class="hidden">
+    <div id="board-turn-label">Vez de...</div>
+    <div id="board-msg"></div>
+    <div class="row-wrap">
+      <button class="btn gold" id="rollDiceBtn">🎲 ROLAR DADO (Espaço)</button>
+      <button class="btn secondary sm hidden" id="boardMenuBtn">Voltar ao Lobby</button>
+    </div>
+  </div>
+
+  <div id="announce"></div>
+
+  <!-- ECRÃ TÍTULO -->
+  <div id="panel" class="panel">
+    <div class="card">
+      <div class="title-logo">JAVARDICE</div>
+      <div class="subtitle">32 Minijogos • Tabuleiro 3D • Teclado, Rato, Joystick & QR Telemóvel</div>
+
+      <div class="row-wrap">
+        <input class="input" id="nameInput" placeholder="O teu nome" maxlength="16" value="Jogador" />
+      </div>
+
+      <div style="font-size:12px;color:var(--muted)">Escolhe o teu chapéu:</div>
+      <div class="row-wrap" id="hatPicker"></div>
+
+      <div style="font-size:12px;color:var(--muted)">Escolhe a tua cor:</div>
+      <div class="row-wrap" id="colorPicker"></div>
+
+      <div class="row-wrap" style="margin-top:4px">
+        <button class="btn gold" id="createBoardBtn">🎲 Criar Tabuleiro</button>
+        <button class="btn" id="createQuickBtn">⚡ Criar Rápido</button>
+      </div>
+
+      <div class="row-wrap" style="border-top:1px solid var(--border);padding-top:12px;width:100%">
+        <input class="input" id="joinCode" placeholder="Código (ex: AB12C)" maxlength="5" style="width:165px;text-transform:uppercase;text-align:center" />
+        <button class="btn secondary" id="joinBtn">Entrar na Sala</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted)" id="titlePadHint">Liga um comando Xbox/PS/USB e carrega num botão para detetar!</div>
+    </div>
+  </div>
+
+  <!-- LOBBY -->
+  <div id="lobby" class="panel hidden">
+    <div class="card" style="max-width:860px">
+      <div class="row-wrap" style="justify-content:space-between">
+        <div style="text-align:left">
+          <div style="font-size:12px;color:var(--muted)">CÓDIGO DA SALA</div>
+          <div style="font-size:32px;font-weight:900;letter-spacing:4px;color:var(--gold)" id="lobbyCode">-----</div>
+        </div>
+        <div class="row-wrap" style="width:auto">
+          <button class="chip" id="modeBoardBtn">🎲 Tabuleiro</button>
+          <button class="chip" id="modeQuickBtn">⚡ Rápido</button>
+          <select class="input" id="roundsSelect" style="padding:6px 10px;font-size:13px">
+            <option value="3">3 rondas</option>
+            <option value="5" selected>5 rondas</option>
+            <option value="7">7 rondas</option>
+            <option value="9">9 rondas</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="lobby-grid">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="slots-grid" id="slots"></div>
+          <div class="row-wrap">
+            <button class="btn secondary sm" id="addBotBtn">🤖 Adicionar Bot</button>
+            <button class="btn secondary sm" id="addLocalBtn">🎮 + Comando Local</button>
+            <button class="btn gold" id="startBtn">▶ Começar Jogo!</button>
+          </div>
+          <div style="font-size:12px;color:var(--muted);text-align:left" id="lobbyStatus">
+            Mínimo 2 jogadores (se estiveres sozinho, adicionamos um bot automaticamente!).
+          </div>
+        </div>
+        <div class="qr-panel">
+          <div style="font-weight:800;font-size:13px">📱 Comando no Telemóvel</div>
+          <div id="qrBox"></div>
+          <div style="font-size:11px;color:var(--muted);word-break:break-all" id="padUrl"></div>
+          <button class="btn secondary sm" id="copyPadBtn">📋 Copiar Link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BRIEFING -->
+  <div id="briefing" class="panel hidden">
+    <div class="card" style="max-width:540px">
+      <div class="badge" id="briefTag">MINIJOGO</div>
+      <div style="font-size:34px;font-weight:900;color:var(--gold)" id="briefTitle">-</div>
+      <ul class="rule-list" id="briefRules"></ul>
+      <div class="row-wrap" id="briefMods"></div>
+      <div style="font-size:13px;color:var(--muted)">A começar em instantes...</div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" class="panel hidden">
+    <div class="card" style="max-width:560px">
+      <div class="badge" id="resBadge">RESULTADOS</div>
+      <div style="font-size:28px;font-weight:900;color:var(--gold)" id="resTitle">-</div>
+      <div class="podium-list" id="resList"></div>
+      <div id="resComeback" style="color:#4ade80;font-weight:800;font-size:14px"></div>
+    </div>
+  </div>
+
+  <!-- PODIUM -->
+  <div id="podium" class="panel hidden">
+    <div class="card" style="max-width:640px">
+      <div style="font-size:14px;color:var(--gold);letter-spacing:3px;font-weight:800">👑 REI DA JAVARDICE</div>
+      <div style="font-size:40px;font-weight:900" id="podKing">-</div>
+      <div style="font-size:15px;color:var(--muted)" id="podKingStats">-</div>
+      <div class="award-grid" id="podAwards"></div>
+      <div class="podium-list" id="podStandings"></div>
+      <div class="row-wrap">
+        <button class="btn gold" id="rematchBtn">🔁 Jogar Outra Vez</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+import { SimPlayer, SimState, SimEvent } from './types.js';
+export declare function integratePlayer(p: SimPlayer, dtMs: number, state: SimState): void;
+export declare function applyJump(p: SimPlayer, state: SimState, events: SimEvent[]): void;
+export declare function applyDash(p: SimPlayer, state: SimState, events: SimEvent[]): void;
+export declare function applyShove(state: SimState, from: SimPlayer, events: SimEvent[]): boolean;
+export declare function dropHeld(state: SimState, p: SimPlayer, events: SimEvent[]): void;
+export declare function resolveCollisions(state: SimState): void;
+export declare function checkTraps(state: SimState, dtMs: number, events: SimEvent[]): void;
+export declare function eliminatePlayer(state: SimState, p: SimPlayer, events: SimEvent[], cause?: string): void;
+export declare function clampToArena(state: SimState, events: SimEvent[]): void;
